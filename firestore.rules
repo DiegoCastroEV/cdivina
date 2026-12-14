@@ -1,0 +1,517 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Global Safety Net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'diegotfcastro88@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidFeeling(val) {
+      return val in ['grato', 'ansioso', 'desanimado', 'saudade', 'coragem'];
+    }
+
+    function isValidModerationStatus(val) {
+      return val in ['approved', 'pending', 'rejected'];
+    }
+
+    function isValidEnvelopeCategory(val) {
+      return val in [
+        'amor',
+        'amizade',
+        'familia',
+        'dias-dificeis',
+        'gratidao',
+        'saudade',
+        'lembrar',
+        'fe-esperanca'
+      ];
+    }
+
+    function isValidEnvelopeStyle(val) {
+      return val in ['luz-amanhecer', 'papel-flores', 'vitral-sereno'];
+    }
+
+    function isValidReportReason(val) {
+      return val in ['contato-pessoal', 'link-spam', 'desrespeito', 'risco-crise', 'outro'];
+    }
+
+    // Hardened guest ownership check: proof document MUST be written in the exact same
+    // atomic batch (createdAt == request.time) with the unreadable secret token and matching action.
+    function hasGuestLetterProof(letterId, expectedAction) {
+      return exists(/databases/$(database)/documents/letterKeys/$(letterId)) &&
+        getAfter(/databases/$(database)/documents/letterProofs/$(get(/databases/$(database)/documents/letterKeys/$(letterId)).data.token)).data.createdAt == request.time &&
+        getAfter(/databases/$(database)/documents/letterProofs/$(get(/databases/$(database)/documents/letterKeys/$(letterId)).data.token)).data.letterId == letterId &&
+        getAfter(/databases/$(database)/documents/letterProofs/$(get(/databases/$(database)/documents/letterKeys/$(letterId)).data.token)).data.action == expectedAction;
+    }
+
+    function isParentLetterOwner(letterId) {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/letters/$(letterId)) &&
+        get(/databases/$(database)/documents/letters/$(letterId)).data.authorUid == request.auth.uid;
+    }
+
+    // --- Validation Blueprints (Pillar 2: Anti-Update-Gap) ---
+    function isValidLetter(data) {
+      return data.keys().hasAll([
+          'feeling',
+          'message',
+          'authorName',
+          'allowExternalShare',
+          'status',
+          'repliesOpen',
+          'comfortCount',
+          'authorUid',
+          'lastComfortId',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'feeling',
+          'message',
+          'authorName',
+          'allowExternalShare',
+          'status',
+          'repliesOpen',
+          'comfortCount',
+          'authorUid',
+          'lastComfortId',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidFeeling(data.feeling) &&
+        data.message is string && data.message.size() <= 500 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 48 &&
+        data.allowExternalShare is bool &&
+        isValidModerationStatus(data.status) &&
+        data.repliesOpen is bool &&
+        data.comfortCount is int && data.comfortCount >= 0 && data.comfortCount <= 100000 &&
+        data.authorUid is string && data.authorUid.size() <= 128 &&
+        data.lastComfortId is string && data.lastComfortId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLetterKey(data, letterId) {
+      return data.keys().hasAll(['letterId', 'token', 'createdAt']) &&
+        data.keys().hasOnly(['letterId', 'token', 'createdAt']) &&
+        data.letterId is string && data.letterId == letterId &&
+        data.token is string && data.token.size() >= 24 && data.token.size() <= 128 &&
+        data.token.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp &&
+        data.createdAt == request.time;
+    }
+
+    function isValidLetterProof(data) {
+      return data.keys().hasAll(['letterId', 'action', 'createdAt']) &&
+        data.keys().hasOnly(['letterId', 'action', 'createdAt']) &&
+        data.letterId is string && isValidId(data.letterId) &&
+        data.action in ['delete', 'close_replies', 'reopen_replies', 'thank_comfort'] &&
+        data.createdAt is timestamp &&
+        data.createdAt == request.time;
+    }
+
+    function isValidComfort(data, letterId) {
+      return data.keys().hasAll([
+          'letterId',
+          'message',
+          'authorName',
+          'authorUid',
+          'status',
+          'thankedByAuthor',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'letterId',
+          'message',
+          'authorName',
+          'authorUid',
+          'status',
+          'thankedByAuthor',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.letterId is string && data.letterId == letterId &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 400 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 48 &&
+        data.authorUid is string && data.authorUid.size() <= 128 &&
+        isValidModerationStatus(data.status) &&
+        data.thankedByAuthor is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEnvelope(data) {
+      return data.keys().hasAll([
+          'category',
+          'message',
+          'recipientName',
+          'senderName',
+          'styleId',
+          'creatorUid',
+          'status',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'category',
+          'message',
+          'recipientName',
+          'senderName',
+          'styleId',
+          'creatorUid',
+          'status',
+          'createdAt'
+        ]) &&
+        isValidEnvelopeCategory(data.category) &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 420 &&
+        data.recipientName is string && data.recipientName.size() <= 60 &&
+        data.senderName is string && data.senderName.size() <= 60 &&
+        isValidEnvelopeStyle(data.styleId) &&
+        data.creatorUid is string && data.creatorUid.size() <= 128 &&
+        data.status in ['active', 'removed'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll([
+          'targetType',
+          'targetId',
+          'parentLetterId',
+          'reason',
+          'details',
+          'status',
+          'reporterUid',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'targetType',
+          'targetId',
+          'parentLetterId',
+          'reason',
+          'details',
+          'status',
+          'reporterUid',
+          'createdAt'
+        ]) &&
+        data.targetType in ['letter', 'comfort'] &&
+        data.targetId is string && isValidId(data.targetId) &&
+        data.parentLetterId is string && data.parentLetterId.size() <= 128 &&
+        isValidReportReason(data.reason) &&
+        data.details is string && data.details.size() <= 300 &&
+        data.status in ['open', 'reviewed', 'dismissed'] &&
+        data.reporterUid is string && data.reporterUid.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidJournalEntry(data) {
+      return data.keys().hasAll(['gratitude', 'weighing', 'tomorrowGesture', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['gratitude', 'weighing', 'tomorrowGesture', 'createdAt', 'updatedAt']) &&
+        data.gratitude is string && data.gratitude.size() <= 800 &&
+        data.weighing is string && data.weighing.size() <= 800 &&
+        data.tomorrowGesture is string && data.tomorrowGesture.size() <= 800 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFavoriteCard(data) {
+      return data.keys().hasAll([
+          'category',
+          'message',
+          'styleId',
+          'recipientName',
+          'senderName',
+          'envelopeToken',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'category',
+          'message',
+          'styleId',
+          'recipientName',
+          'senderName',
+          'envelopeToken',
+          'createdAt'
+        ]) &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 420 &&
+        isValidEnvelopeStyle(data.styleId) &&
+        data.recipientName is string && data.recipientName.size() <= 60 &&
+        data.senderName is string && data.senderName.size() <= 60 &&
+        data.envelopeToken is string && data.envelopeToken.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection: /letters/{letterId} ---
+    match /letters/{letterId} {
+      allow get: if isValidId(letterId) && (
+        existing().status == 'approved' ||
+        isAdmin() ||
+        (isVerifiedUser() && existing().authorUid == request.auth.uid)
+      );
+
+      allow list: if existing().status == 'approved' ||
+        isAdmin() ||
+        (isVerifiedUser() && existing().authorUid == request.auth.uid);
+
+      allow create: if isValidId(letterId) &&
+        isValidLetter(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().comfortCount == 0 &&
+        incoming().lastComfortId == '' &&
+        incoming().status in ['approved', 'pending'] &&
+        (
+          (isVerifiedUser() && incoming().authorUid == request.auth.uid) ||
+          (
+            !isSignedIn() &&
+            incoming().authorUid == '' &&
+            existsAfter(/databases/$(database)/documents/letterKeys/$(letterId))
+          )
+        );
+
+      allow update: if isValidId(letterId) &&
+        isValidLetter(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().authorUid == existing().authorUid &&
+        incoming().updatedAt == request.time &&
+        (
+          // Tier 1: Admin moderation
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'repliesOpen', 'updatedAt'])
+          ) ||
+          // Tier 2: Letter author closes or reopens replies while not rejected
+          (
+            existing().status != 'rejected' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['repliesOpen', 'updatedAt']) &&
+            (
+              (isVerifiedUser() && existing().authorUid == request.auth.uid) ||
+              (
+                existing().authorUid == '' &&
+                (
+                  (incoming().repliesOpen == false && hasGuestLetterProof(letterId, 'close_replies')) ||
+                  (incoming().repliesOpen == true && hasGuestLetterProof(letterId, 'reopen_replies'))
+                )
+              )
+            )
+          ) ||
+          // Tier 3: Atomic comfort counter increment paired with new approved comfort doc
+          (
+            existing().status == 'approved' &&
+            existing().repliesOpen == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['comfortCount', 'lastComfortId', 'updatedAt']) &&
+            incoming().comfortCount == existing().comfortCount + 1 &&
+            isValidId(incoming().lastComfortId) &&
+            existsAfter(/databases/$(database)/documents/letters/$(letterId)/comforts/$(incoming().lastComfortId)) &&
+            getAfter(/databases/$(database)/documents/letters/$(letterId)/comforts/$(incoming().lastComfortId)).data.status == 'approved'
+          )
+        );
+
+      allow delete: if isValidId(letterId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().authorUid == request.auth.uid) ||
+        (existing().authorUid == '' && hasGuestLetterProof(letterId, 'delete'))
+      );
+
+      // --- Subcollection: /letters/{letterId}/comforts/{comfortId} ---
+      match /comforts/{comfortId} {
+        allow get: if isValidId(letterId) && isValidId(comfortId) && (
+          existing().status == 'approved' ||
+          isAdmin() ||
+          (isVerifiedUser() && existing().authorUid == request.auth.uid)
+        );
+
+        allow list: if isValidId(letterId) && (
+          existing().status == 'approved' ||
+          isAdmin() ||
+          (isVerifiedUser() && existing().authorUid == request.auth.uid)
+        );
+
+        allow create: if isValidId(letterId) &&
+          isValidId(comfortId) &&
+          isValidComfort(incoming(), letterId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          incoming().thankedByAuthor == false &&
+          incoming().status in ['approved', 'pending'] &&
+          (
+            (isVerifiedUser() && incoming().authorUid == request.auth.uid) ||
+            (!isSignedIn() && incoming().authorUid == '')
+          ) &&
+          exists(/databases/$(database)/documents/letters/$(letterId)) &&
+          get(/databases/$(database)/documents/letters/$(letterId)).data.status == 'approved' &&
+          get(/databases/$(database)/documents/letters/$(letterId)).data.repliesOpen == true;
+
+        allow update: if isValidId(letterId) &&
+          isValidId(comfortId) &&
+          isValidComfort(incoming(), letterId) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().authorUid == existing().authorUid &&
+          incoming().updatedAt == request.time &&
+          (
+            (
+              isAdmin() &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            ) ||
+            (
+              existing().status == 'approved' &&
+              existing().thankedByAuthor == false &&
+              incoming().thankedByAuthor == true &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['thankedByAuthor', 'updatedAt']) &&
+              (
+                isParentLetterOwner(letterId) ||
+                hasGuestLetterProof(letterId, 'thank_comfort')
+              )
+            )
+          );
+
+        allow delete: if isValidId(letterId) && isValidId(comfortId) && isAdmin();
+      }
+    }
+
+    // --- Collection: /letterKeys/{letterId} (Write-only guest ownership binding) ---
+    match /letterKeys/{letterId} {
+      allow read: if false;
+      allow create: if isValidId(letterId) &&
+        !isSignedIn() &&
+        !exists(/databases/$(database)/documents/letterKeys/$(letterId)) &&
+        isValidLetterKey(incoming(), letterId) &&
+        existsAfter(/databases/$(database)/documents/letters/$(letterId));
+      allow update: if false;
+      allow delete: if isValidId(letterId) && isAdmin();
+    }
+
+    // --- Collection: /letterProofs/{proofId} (Write-only atomic guest proof) ---
+    match /letterProofs/{proofId} {
+      allow read: if false;
+      allow create, update: if isValidId(proofId) &&
+        proofId.size() >= 24 &&
+        isValidLetterProof(incoming()) &&
+        exists(/databases/$(database)/documents/letterKeys/$(incoming().letterId)) &&
+        get(/databases/$(database)/documents/letterKeys/$(incoming().letterId)).data.token == proofId;
+      allow delete: if isValidId(proofId) && isAdmin();
+    }
+
+    // --- Collection: /envelopes/{token} (Unlisted personal affection cards) ---
+    match /envelopes/{token} {
+      allow get: if isValidId(token) && token.size() >= 18 && (
+        existing().status == 'active' ||
+        isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(token) &&
+        token.size() >= 18 &&
+        !exists(/databases/$(database)/documents/envelopes/$(token)) &&
+        isValidEnvelope(incoming()) &&
+        incoming().status == 'active' &&
+        incoming().createdAt == request.time &&
+        (
+          (isVerifiedUser() && incoming().creatorUid == request.auth.uid) ||
+          (!isSignedIn() && incoming().creatorUid == '')
+        );
+      allow update: if isValidId(token) &&
+        isValidEnvelope(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().creatorUid == existing().creatorUid &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(token) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().creatorUid == request.auth.uid)
+      );
+    }
+
+    // --- Collection: /reports/{reportId} (Human moderation & crisis escalations) ---
+    match /reports/{reportId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(reportId) &&
+        isValidReport(incoming()) &&
+        incoming().status == 'open' &&
+        incoming().createdAt == request.time &&
+        (
+          (isVerifiedUser() && incoming().reporterUid == request.auth.uid) ||
+          (!isSignedIn() && incoming().reporterUid == '')
+        );
+      allow update: if isValidId(reportId) &&
+        isValidReport(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // --- Collection: /admins/{uid} ---
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isVerifiedUser() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    // --- Private Corner: /users/{userId}/journal & /favorites ---
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /journal/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && isVerifiedUser() && request.auth.uid == userId;
+        allow list: if isValidId(userId) && isVerifiedUser() && request.auth.uid == userId;
+        allow create: if isValidId(userId) &&
+          isValidId(entryId) &&
+          isVerifiedUser() &&
+          request.auth.uid == userId &&
+          isValidJournalEntry(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) &&
+          isValidId(entryId) &&
+          isVerifiedUser() &&
+          request.auth.uid == userId &&
+          isValidJournalEntry(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['gratitude', 'weighing', 'tomorrowGesture', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(entryId) && isVerifiedUser() && request.auth.uid == userId;
+      }
+
+      match /favorites/{favId} {
+        allow get: if isValidId(userId) && isValidId(favId) && isVerifiedUser() && request.auth.uid == userId;
+        allow list: if isValidId(userId) && isVerifiedUser() && request.auth.uid == userId;
+        allow create: if isValidId(userId) &&
+          isValidId(favId) &&
+          isVerifiedUser() &&
+          request.auth.uid == userId &&
+          isValidFavoriteCard(incoming()) &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(favId) && isVerifiedUser() && request.auth.uid == userId;
+      }
+    }
+  }
+}

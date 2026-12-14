@@ -1,0 +1,176 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+
+  --color-ivory: #F7F4EE;
+  --color-stone-soft: #EDE7DC;
+  --color-paper: #FCFBF8;
+  --color-sanctuary-blue: #18253F;
+  --color-sanctuary-deep: #111B30;
+  --color-ink: #1E2433;
+  --color-ink-muted: #5A6070;
+  --color-gold-soft: #B58E4F;
+  --color-lavender-soft: #7E7299;
+  --color-rose-soft: #B27681;
+  --color-sage-soft: #5F7E68;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #F7F4EE;
+    color: #1E2433;
+    font-family: var(--font-sans);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
+  h1, h2, h3, .font-editorial {
+    font-family: var(--font-serif);
+    text-wrap: balance;
+  }
+
+  button, a, input, textarea, select {
+    outline-color: #B58E4F;
+  }
+
+  :focus-visible {
+    outline: 2px solid #B58E4F;
+    outline-offset: 2px;
+  }
+}
+
+/* Subtle archival stone & cotton paper texture without external image dependencies */
+.sanctuary-paper {
+  background-color: #FCFBF8;
+  background-image:
+    radial-gradient(rgba(181, 142, 79, 0.04) 1px, transparent 0),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.65) 0%, rgba(244, 239, 230, 0.35) 100%);
+  background-size: 24px 24px, 100% 100%;
+  box-shadow:
+    0 1px 2px rgba(24, 37, 63, 0.04),
+    0 10px 30px -14px rgba(24, 37, 63, 0.11);
+}
+
+.sanctuary-stone {
+  background-color: #F7F4EE;
+  background-image:
+    radial-gradient(ellipse at 18% 0%, rgba(181, 142, 79, 0.09) 0%, transparent 55%),
+    radial-gradient(ellipse at 85% 12%, rgba(126, 114, 153, 0.08) 0%, transparent 50%);
+}
+
+/* Volumetric stained-glass light shafts — compositor-only transforms */
+@keyframes lightShaftDrift {
+  0% {
+    transform: translate3d(-1.5%, -1%, 0) rotate(-14deg) scale(1);
+    opacity: 0.42;
+  }
+  50% {
+    transform: translate3d(2%, 1.5%, 0) rotate(-12.5deg) scale(1.04);
+    opacity: 0.62;
+  }
+  100% {
+    transform: translate3d(-1.5%, -1%, 0) rotate(-14deg) scale(1);
+    opacity: 0.42;
+  }
+}
+
+@keyframes dustFloat {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.55;
+  }
+  80% {
+    opacity: 0.4;
+  }
+  100% {
+    transform: translate3d(18px, -42px, 0);
+    opacity: 0;
+  }
+}
+
+.animate-light-shaft {
+  animation: lightShaftDrift 22s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-light-shaft-slow {
+  animation: lightShaftDrift 30s ease-in-out infinite reverse;
+  will-change: transform, opacity;
+}
+
+.animate-dust-mote {
+  animation: dustFloat 14s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* Respect both OS prefers-reduced-motion and explicit in-app reduced motion toggle */
+@media (prefers-reduced-motion: reduce) {
+  .animate-light-shaft,
+  .animate-light-shaft-slow,
+  .animate-dust-mote {
+    animation: none !important;
+  }
+}
+
+[data-reduced-motion="true"] .animate-light-shaft,
+[data-reduced-motion="true"] .animate-light-shaft-slow,
+[data-reduced-motion="true"] .animate-dust-mote {
+  animation: none !important;
+}
+
+/* Tactile sanctuary button gentle sheen on hover */
+.sanctuary-btn-primary {
+  position: relative;
+  overflow: hidden;
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.sanctuary-btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 26px -10px rgba(24, 37, 63, 0.35);
+}
+
+.sanctuary-btn-primary:active {
+  transform: translateY(0) scale(0.99);
+}
+
+[data-reduced-motion="true"] .sanctuary-btn-primary:hover,
+[data-reduced-motion="true"] .sanctuary-btn-primary:active {
+  transform: none;
+}
+
+/* Paper letter card gentle elevation */
+.letter-card-surface {
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.letter-card-surface:hover {
+  transform: translateY(-3px) rotate(-0.35deg);
+  box-shadow:
+    0 4px 10px rgba(24, 37, 63, 0.05),
+    0 20px 38px -18px rgba(24, 37, 63, 0.16);
+}
+
+[data-reduced-motion="true"] .letter-card-surface:hover {
+  transform: none;
+}
+
+/* Subtle arch silhouette mask */
+.sanctuary-arch-top {
+  border-top-left-radius: 9999px;
+  border-top-right-radius: 9999px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

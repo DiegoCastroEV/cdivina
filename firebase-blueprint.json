@@ -1,0 +1,423 @@
+{
+  "entities": {
+    "Letter": {
+      "title": "Letter",
+      "description": "Public heart letter shared in the Conversa Divina sanctuary mural. Strictly free of PII.",
+      "type": "object",
+      "properties": {
+        "feeling": {
+          "type": "string",
+          "enum": ["grato", "ansioso", "desanimado", "saudade", "coragem"],
+          "description": "Primary emotional state of the letter."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Optional heart reflection up to 500 characters."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "description": "Pseudonym or default anonymous label 'Um coração por aqui'."
+        },
+        "allowExternalShare": {
+          "type": "boolean",
+          "description": "Whether the author authorizes external sharing of the letter excerpt."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["approved", "pending", "rejected"],
+          "description": "Moderation lifecycle status."
+        },
+        "repliesOpen": {
+          "type": "boolean",
+          "description": "Whether the letter currently accepts new comfort messages."
+        },
+        "comfortCount": {
+          "type": "integer",
+          "description": "Count of approved comfort responses received."
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128,
+          "description": "Firebase Auth UID if signed in, or empty string for guest."
+        },
+        "lastComfortId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128,
+          "description": "ID of the most recently added comfort message for atomic increment validation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of publication."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last modification."
+        }
+      },
+      "required": [
+        "feeling",
+        "message",
+        "authorName",
+        "allowExternalShare",
+        "status",
+        "repliesOpen",
+        "comfortCount",
+        "authorUid",
+        "lastComfortId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LetterKey": {
+      "title": "LetterKey",
+      "description": "Write-only secret token binding a guest session to a specific letter for secure management/deletion.",
+      "type": "object",
+      "properties": {
+        "letterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "token": {
+          "type": "string",
+          "minLength": 24,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["letterId", "token", "createdAt"]
+    },
+    "LetterProof": {
+      "title": "LetterProof",
+      "description": "Write-only atomic proof document written in the same batch as a guest letter management or deletion action.",
+      "type": "object",
+      "properties": {
+        "letterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "action": {
+          "type": "string",
+          "enum": ["delete", "close_replies", "reopen_replies", "thank_comfort"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["letterId", "action", "createdAt"]
+    },
+    "ComfortMessage": {
+      "title": "ComfortMessage",
+      "description": "Message of comfort left on an approved, open letter.",
+      "type": "object",
+      "properties": {
+        "letterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["approved", "pending", "rejected"]
+        },
+        "thankedByAuthor": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "letterId",
+        "message",
+        "authorName",
+        "authorUid",
+        "status",
+        "thankedByAuthor",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AffectionEnvelope": {
+      "title": "AffectionEnvelope",
+      "description": "Shareable personal affection card opened via an unpredictable non-indexed token URL. Never listed publicly.",
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string",
+          "enum": [
+            "amor",
+            "amizade",
+            "familia",
+            "dias-dificeis",
+            "gratidao",
+            "saudade",
+            "lembrar",
+            "fe-esperanca"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 420
+        },
+        "recipientName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "styleId": {
+          "type": "string",
+          "enum": ["luz-amanhecer", "papel-flores", "vitral-sereno"]
+        },
+        "creatorUid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "removed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "category",
+        "message",
+        "recipientName",
+        "senderName",
+        "styleId",
+        "creatorUid",
+        "status",
+        "createdAt"
+      ]
+    },
+    "ModerationReport": {
+      "title": "ModerationReport",
+      "description": "User report or crisis escalation queued exclusively for authenticated human administrators.",
+      "type": "object",
+      "properties": {
+        "targetType": {
+          "type": "string",
+          "enum": ["letter", "comfort"]
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "parentLetterId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "contato-pessoal",
+            "link-spam",
+            "desrespeito",
+            "risco-crise",
+            "outro"
+          ]
+        },
+        "details": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "reviewed", "dismissed"]
+        },
+        "reporterUid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "targetType",
+        "targetId",
+        "parentLetterId",
+        "reason",
+        "details",
+        "status",
+        "reporterUid",
+        "createdAt"
+      ]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Strictly private gratitude journal entry stored only under the authenticated owner's private path.",
+      "type": "object",
+      "properties": {
+        "gratitude": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 800
+        },
+        "weighing": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 800
+        },
+        "tomorrowGesture": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 800
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["gratitude", "weighing", "tomorrowGesture", "createdAt", "updatedAt"]
+    },
+    "FavoriteCard": {
+      "title": "FavoriteCard",
+      "description": "User's private saved affection card template or received card.",
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 420
+        },
+        "styleId": {
+          "type": "string",
+          "enum": ["luz-amanhecer", "papel-flores", "vitral-sereno"]
+        },
+        "recipientName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "envelopeToken": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["category", "message", "styleId", "recipientName", "senderName", "envelopeToken", "createdAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Trusted admin grant document; cannot be modified by client SDKs.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        }
+      },
+      "required": ["role"]
+    }
+  },
+  "firestore": {
+    "/letters/{letterId}": {
+      "schema": { "$ref": "#/entities/Letter" },
+      "description": "Public heart letters in the sanctuary mural."
+    },
+    "/letters/{letterId}/comforts/{comfortId}": {
+      "schema": { "$ref": "#/entities/ComfortMessage" },
+      "description": "Comfort messages left on a specific letter."
+    },
+    "/letterKeys/{letterId}": {
+      "schema": { "$ref": "#/entities/LetterKey" },
+      "description": "Write-only secret token binding guest letters to their author browser."
+    },
+    "/letterProofs/{proofId}": {
+      "schema": { "$ref": "#/entities/LetterProof" },
+      "description": "Write-only atomic proof enabling secure guest letter management and deletion."
+    },
+    "/envelopes/{token}": {
+      "schema": { "$ref": "#/entities/AffectionEnvelope" },
+      "description": "Personal shareable affection cards fetched strictly by unpredictable token ID."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ModerationReport" },
+      "description": "Moderation and crisis reports readable exclusively by verified admins."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Trusted administrator lookup table."
+    },
+    "/users/{userId}/journal/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntry" },
+      "description": "Private gratitude journal entries accessible solely by the owner."
+    },
+    "/users/{userId}/favorites/{favId}": {
+      "schema": { "$ref": "#/entities/FavoriteCard" },
+      "description": "Private favorite affection cards accessible solely by the owner."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Conversa Divina",
+  "description": "Deixe seu coração aqui. Leve um carinho para alguém. Um santuário contemporâneo de acolhimento com mural vivo de sentimentos, cartas de conforto e envelopes digitais de carinho.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
